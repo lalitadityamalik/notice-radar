@@ -43,3 +43,7 @@ dialog footer { display: flex; justify-content: flex-end; gap: .6rem; margin-top
 .check { display: flex; align-items: center; gap: .6rem; font-weight: 500; } .check input { width: 1.2rem; min-height: 1.2rem; margin: 0; flex: none; }
 #toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2rem); background: var(--ink); color: var(--bg); padding: .8rem 1.2rem; border-radius: .6rem; font-weight: 600; }
 @media (max-width: 34rem) { article { grid-template-columns: 4.6rem 1fr; gap: .8rem; padding: .8rem; } .when { padding-right: .7rem; } .day { font-size: 2rem; } }
+.trust { margin: .5rem 0; font-size: .95rem; }
+.trust.ok { color: var(--accent); font-weight: 650; }
+.trust.bad { border: 2px solid var(--hot); border-radius: .5rem; padding: .5rem .75rem; }
+.trust.bad b { color: var(--hot); } .trust ul { margin: .25rem 0; padding-left: 1.2rem; }

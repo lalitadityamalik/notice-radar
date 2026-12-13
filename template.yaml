@@ -8,6 +8,11 @@ Parameters:
     NoEcho: true
     MinLength: 6
     Description: Code people must enter to post a notice
+  OfficeCode:
+    Type: String
+    NoEcho: true
+    MinLength: 10
+    Description: Code only the college office has. Notices posted with it are marked as confirmed.
   BedrockModelId:
     Type: String
     Default: us.anthropic.claude-opus-5-5
@@ -50,6 +55,7 @@ Resources:
           TABLE: !Ref Notices
           BUCKET: !Ref Originals
           UPLOAD_CODE: !Ref UploadCode
+          OFFICE_CODE: !Ref OfficeCode
           BEDROCK_MODEL_ID: !Ref BedrockModelId
       Policies:
         - Version: "2012-10-17"

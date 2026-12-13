@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Conflict } from "./store.js";
+import { warningSigns } from "./trust.js";
 import { Draft, applyUpdate, compare, createNotice, findMatch } from "./notices.js";
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "../public");
@@ -25,7 +26,7 @@ function readFileInput(file) {
   return { bytes, type: file.type, ext };
 }
 
-export function createApp({ store, extract, uploadCode = "", timeZone = "Asia/Kolkata" }) {
+export function createApp({ store, extract, uploadCode = "", officeCode = "", timeZone = "Asia/Kolkata" }) {
   async function route({ method, path: url, headers, body }) {
     if (method === "GET" && STATIC[url]) {
       const [name, type] = STATIC[url];
@@ -34,7 +35,7 @@ export function createApp({ store, extract, uploadCode = "", timeZone = "Asia/Ko
     if (method === "GET" && url === "/api/notices") {
       // Source text is only needed on the server, for matching.
       const notices = (await store.list()).map((n) => ({ ...n, versions: n.versions.map(({ sourceText, fileKey, ...v }) => ({ ...v, hasFile: !!fileKey })) }));
-      return json(200, { notices, today: todayIn(timeZone), needsCode: !!uploadCode });
+      return json(200, { notices, today: todayIn(timeZone), needsCode: !!(uploadCode || officeCode) });
     }
     const file = url.match(/^\/api\/notices\/([\w-]+)\/file\/(\d+)$/);
     if (method === "GET" && file) {
@@ -45,7 +46,9 @@ export function createApp({ store, extract, uploadCode = "", timeZone = "Asia/Ko
     }
     if (method !== "POST" || !["/api/extract", "/api/notices"].includes(url)) throw fail(404, "Not found");
 
-    if (uploadCode && headers["x-upload-code"] !== uploadCode) throw fail(401, "Wrong posting code.");
+    const code = headers["x-upload-code"];
+    const office = !!officeCode && code === officeCode;
+    if (!office && uploadCode && code !== uploadCode) throw fail(401, "Wrong posting code.");
     let input;
     try { input = JSON.parse(body); } catch { throw fail(400, "Invalid request."); }
     const upload = readFileInput(input?.file);
@@ -55,18 +58,21 @@ export function createApp({ store, extract, uploadCode = "", timeZone = "Asia/Ko
       if (!upload && text.length < 15) throw fail(400, "Add a photo, a PDF, or paste the notice text.");
       const result = await extract(upload ? { file: upload } : { text }, todayIn(timeZone));
       const match = findMatch(result.draft, await store.list());
-      return json(200, { ...result, match: match ? { id: match.id, title: match.title, ...compare(result.draft, match) } : null });
+      return json(200, { ...result, office, signs: office ? [] : warningSigns(result.draft), match: match ? { id: match.id, title: match.title, ...compare(result.draft, match, office) } : null });
     }
 
     const parsed = Draft.safeParse(input.draft);
     if (!parsed.success) throw fail(400, `Check the ${parsed.error.issues[0].path.join(" ") || "notice"} field.`);
     const draft = parsed.data;
-    const meta = { id: randomUUID(), at: new Date().toISOString(), engine: ["bedrock", "textract", "rules"].includes(input.engine) ? input.engine : "rules" };
+    const meta = { office, id: randomUUID(), at: new Date().toISOString(), engine: ["bedrock", "textract", "rules"].includes(input.engine) ? input.engine : "rules" };
     if (upload) {
       meta.fileKey = `notices/${randomUUID()}.${upload.ext}`;
       await store.putFile(meta.fileKey, upload);
     }
     if (!input.mergeInto) {
+      // Posting a mismatched copy separately must not hide the mismatch.
+      const original = office ? null : findMatch(draft, (await store.list()).filter((n) => n.confirmed));
+      if (original && compare(draft, original).kind === "conflict") meta.signs = [`Doesn't match the confirmed notice "${original.title}"`];
       const notice = createNotice(draft, meta);
       await store.put(notice);
       return json(201, { id: notice.id, kind: "new" });

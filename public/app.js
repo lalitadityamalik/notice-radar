@@ -25,8 +25,12 @@ function card(n, { muted } = {}) {
   const f = fit(n, profile), isDone = done.includes(n.id);
   const leftText = past ? "Closed" : left === 0 ? "Today" : left === 1 ? "Tomorrow" : `${left} days left`;
   const lastChange = [...n.versions].reverse().find((v) => v.kind === "change");
-  const latest = n.versions.findLast((v) => v.kind !== "older" && v.quote) || n.versions.at(-1);
-  const fileAt = n.versions.findLastIndex((v) => v.hasFile);
+  // Only mention a mismatch until the office posts again.
+  const conflictAt = n.versions.findLastIndex((v) => v.kind === "conflict");
+  const conflict = conflictAt > n.versions.findLastIndex((v) => v.office) ? n.versions[conflictAt] : null;
+  const used = (v) => v.kind !== "older" && v.kind !== "conflict";
+  const latest = n.versions.findLast((v) => used(v) && v.quote) || n.versions.at(-1);
+  const fileAt = n.versions.findLastIndex((v) => v.hasFile && used(v));
   const el = h("article", { className: (muted ? "muted " : "") + (!past && !isDone && left !== null && left <= 2 ? "urgent" : "") },
     h("div", { className: "when" }, n.deadline
       ? [h("div", { className: "day" }, String(+n.deadline.slice(8))), h("div", {}, fmt(n.deadline, { month: "short" })), h("div", { className: "left" }, leftText), n.time && h("small", {}, clock(n.time))]
@@ -34,6 +38,10 @@ function card(n, { muted } = {}) {
     h("div", {},
       h("h3", {}, n.title),
       h("p", { className: "soft" }, f.ok ? (f.reasons.length ? `For you: ${f.reasons.join(", ")}` : "Open to everyone") : `Not for you: ${f.reasons.filter((r) => /^(for|needs)/.test(r)).join(", ")}`, f.unknown.length ? ` (${f.unknown.join(", ")}. Add yours to check.)` : ""),
+      n.confirmed ? h("p", { className: "trust ok" }, "✓ Confirmed by the college office")
+        : n.signs?.length ? h("div", { className: "trust bad" }, h("b", {}, "Possible fake. Check with the college before you act."), h("ul", {}, n.signs.map((s) => h("li", {}, s))))
+        : h("p", { className: "trust soft" }, "Not confirmed by the college office"),
+      conflict && h("div", { className: "trust bad" }, h("b", {}, "Another copy doesn't match this notice. Don't rely on that copy."), conflict.changes.map((c) => h("div", {}, `${NAMES[c.field]} on the other copy: ${show[c.field](c.to)}`))),
       lastChange && h("div", { className: "moved" }, lastChange.changes.map(changeLine)),
       n.documents.length > 0 && h("p", {}, h("b", {}, "Bring: "), n.documents.join(", ")),
       h("div", { className: "actions" },
@@ -43,7 +51,7 @@ function card(n, { muted } = {}) {
       h("details", {}, h("summary", {}, "Where this came from"),
         latest.quote && h("blockquote", {}, latest.quote),
         fileAt >= 0 && h("a", { href: `/api/notices/${n.id}/file/${fileAt}`, target: "_blank" }, "See the original"),
-        h("ol", {}, n.versions.map((v) => h("li", {}, `${new Date(v.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}: ${{ new: "first posted", change: "updated", duplicate: "posted again, nothing changed", older: "older copy posted, ignored" }[v.kind]}`))))));
+        h("ol", {}, n.versions.map((v) => h("li", {}, `${new Date(v.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}: ${{ new: "first posted", change: "updated", duplicate: "posted again, nothing changed", older: "older copy posted, ignored", conflict: "copy that doesn't match, not applied" }[v.kind]}${v.office ? " by the college office" : ""}`))))));
   return el;
 }
 
@@ -90,6 +98,7 @@ async function refresh() {
       const v = n.versions.at(-1);
       if (!fit(n, profile).ok || revs.get(n.id) === n.rev) continue;
       if (!revs.has(n.id)) toast(`New: ${n.title}`);
+      else if (v.kind === "conflict") toast(`${n.title}: a copy that doesn't match was posted`);
       else if (v.kind === "change") { const c = v.changes[0]; toast(`${n.title}: ${NAMES[c.field].toLowerCase()} is now ${show[c.field](c.to)}`); }
     }
     revs = new Map(notices.map((n) => [n.id, n.rev]));
@@ -162,8 +171,11 @@ readForm.onsubmit = (e) => { e.preventDefault(); busy(readForm, $("#read"), "Rea
   $("#warnings").replaceChildren(...result.warnings.map((w) => h("p", { className: "warn" }, w)));
   $("#engine").textContent = { bedrock: "Read by Amazon Bedrock.", textract: "Read by Amazon Textract, with rules to pick out the details.", rules: "Details picked out by rules, without AI." }[result.engine];
   const m = result.match;
-  $("#match").replaceChildren(...(m ? [h("div", { className: "moved" }, { change: "This updates ", duplicate: "Nothing new compared with ", older: "This looks older than " }[m.kind] + `"${m.title}"`, m.changes.map(changeLine)),
+  $("#match").replaceChildren(...(m ? [h("div", { className: "moved" }, { change: "This updates ", duplicate: "Nothing new compared with ", older: "This looks older than ", conflict: "This doesn't match the confirmed notice " }[m.kind] + `"${m.title}"`, m.changes.map(changeLine)),
     h("label", { className: "check" }, h("input", { type: "checkbox", id: "separate" }), "It's a different notice, post it separately")] : []));
+  if (result.office) $("#warnings").append(h("p", { className: "trust ok" }, "✓ You're posting as the college office. This will be marked as confirmed."));
+  if (result.signs.length) $("#warnings").append(h("div", { className: "trust bad" }, h("b", {}, "Possible fake. Check with the college before posting."), h("ul", {}, result.signs.map((s) => h("li", {}, s)))));
+  if (m?.kind === "conflict") $("#match").append(h("p", { className: "warn" }, "The confirmed notice will not change. Students will see that this copy doesn't match."));
   error(review); step(true);
 }); };
 

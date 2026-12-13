@@ -6,7 +6,8 @@ import test from "node:test";
 import { createApp } from "../src/app.js";
 import { parseNotice } from "../src/parse.js";
 import { withBedrock } from "../src/extract.js";
-import { Draft, findMatch, createNotice } from "../src/notices.js";
+import { Draft, compare, findMatch, createNotice } from "../src/notices.js";
+import { warningSigns } from "../src/trust.js";
 import { localStore } from "../src/store.js";
 import { fit, calendar, daysLeft } from "../public/match.js";
 
@@ -52,6 +53,12 @@ test("date formats, missing years and impossible dates", () => {
   assert.equal(on("The fest is on 20 December 2026."), null);
 });
 
+test("a date split across two lines is still read", () => {
+  const on = (s) => parseNotice(`Subject: Merit Scholarship\n${s}`, TODAY).deadline;
+  assert.equal(on("The last date to submit the application has been preponed from 21\nDecember 2026 to 16 December 2026, 4:00 PM."), "2026-12-16");
+  assert.equal(on("The last date to submit the completed application form is\nMonday, 21 December 2026."), "2026-12-21");
+});
+
 test("the word 'it' is not the IT branch, and a range of years is read", () => {
   const n = parseNotice("Subject: Lab access\nStudents of 2nd and 3rd year should collect it by 20 Dec.", TODAY);
   assert.deepEqual(n.eligibility.departments, []);
@@ -63,6 +70,12 @@ test("similar titles with different numbers stay separate", () => {
   const old = createNotice(make("Semester 3 examination form submission"), { id: "a", at: "x", engine: "rules" });
   assert.equal(findMatch(make("Semester 5 examination form submission"), [old]), null);
   assert.equal(findMatch(make("Semester 3 examination form submission extended"), [old])?.id, "a");
+});
+
+test("stored key order does not count as a change", () => {
+  const d = Draft.parse(parseNotice(FIRST, TODAY)), n = createNotice(d, { id: "a", at: "x", engine: "rules" });
+  const { departments, years, minCgpa } = n.eligibility;
+  assert.equal(compare(d, { ...n, eligibility: { minCgpa, years, departments } }).kind, "duplicate");
 });
 
 test("matching against a student", () => {
@@ -105,4 +118,47 @@ test("post, revise, then re-post the old copy through the API", async () => {
   assert.deepEqual(notices[0].versions[1].changes, [{ field: "deadline", from: "2026-12-18", to: "2026-12-15" }]);
   assert.equal((await call("POST", "/api/notices", { draft: { title: "x", deadline: null, eligibility: {}, link: "javascript:alert(1)" } })).status, 400);
   assert.equal((await call("POST", "/api/extract", { file: { type: "image/png", data: "aGVsbG8gd29ybGQ=" } })).status, 400);
+});
+
+test("warning signs need a real reason", () => {
+  const signs = (t) => warningSigns(Draft.parse(parseNotice(t, TODAY)));
+  assert.deepEqual(signs(FIRST), []);
+  assert.deepEqual(signs("Ref: A/1/22\nNever share your OTP or password with anyone."), []);
+  assert.deepEqual(signs("Ref: A/1/22\nPlease send the OTP you receive to the coordinator."), ["Asks for an OTP, PIN or password"]);
+  assert.deepEqual(signs("Ref: A/1/22\nDo not delay, send the OTP to the coordinator."), ["Asks for an OTP, PIN or password"]);
+  assert.deepEqual(signs("Pay Rs 500 to demo-not-real@upi today"), ["Asks for payment to a UPI ID", "Has no reference number"]);
+});
+
+test("a fake revision cannot change a confirmed notice, but the office can", async () => {
+  const store = await localStore(await mkdtemp(path.join(os.tmpdir(), "radar-")));
+  const extract = async ({ text }) => ({ draft: Draft.parse(parseNotice(text, TODAY)), engine: "rules", warnings: [] });
+  const app = createApp({ store, extract, uploadCode: "student", officeCode: "office" });
+  const post = async (text, code, separate) => {
+    const send = async (url, body) => JSON.parse((await app({ method: "POST", path: url, headers: { "x-upload-code": code }, body: JSON.stringify(body) })).body);
+    const r = await send("/api/extract", { text });
+    return send("/api/notices", { draft: r.draft, engine: r.engine, confirmed: true, office: true, mergeInto: separate ? null : r.match?.id });
+  };
+  const FAKE = FIRST.replace("example.com/northwind", "example.com/other");
+  await post(FAKE, "student");
+  assert.equal((await store.list())[0].confirmed, false, "a student cannot claim to be the office");
+  await post(FIRST, "office");
+  let [n] = await store.list();
+  assert.equal(n.confirmed, true);
+  assert.equal(n.link, "https://example.com/northwind", "the office copy replaces what the student posted");
+  assert.equal((await post(REVISED, "student")).kind, "conflict");
+  [n] = await store.list();
+  assert.equal(n.deadline, "2026-12-18");
+  await post(REVISED, "student", true);
+  assert.match((await store.list()).find((x) => !x.confirmed).signs[0], /Doesn't match the confirmed notice/);
+  assert.equal((await post(REVISED, "office")).kind, "change");
+  n = (await store.list()).find((x) => x.confirmed && x.versions.length > 1);
+  assert.equal(n.deadline, "2026-12-15");
+  assert.equal(n.documents.length, 3);
+});
+
+test("a confirmed notice is matched before a fake listed ahead of it", () => {
+  const d = Draft.parse(parseNotice(FIRST, TODAY));
+  const make = (id, office) => createNotice(d, { id, at: "x", engine: "rules", office });
+  assert.equal(findMatch(Draft.parse(parseNotice(REVISED, TODAY)), [make("fake", false), make("real", true)]).id, "real");
+  assert.equal(findMatch({ ...d, ref: "", sourceText: "" }, [make("fake", false), make("real", true)]).id, "real");
 });

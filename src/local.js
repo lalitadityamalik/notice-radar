@@ -3,7 +3,7 @@ import { createApp } from "./app.js";
 import { extract } from "./extract.js";
 import { localStore } from "./store.js";
 
-const app = createApp({ store: await localStore(process.env.DATA_DIR || ".data"), extract, uploadCode: process.env.UPLOAD_CODE });
+const app = createApp({ store: await localStore(process.env.DATA_DIR || ".data"), extract, uploadCode: process.env.UPLOAD_CODE, officeCode: process.env.OFFICE_CODE });
 const port = +process.env.PORT || 3000;
 http.createServer(async (req, res) => {
   const chunks = [];

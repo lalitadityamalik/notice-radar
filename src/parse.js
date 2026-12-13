@@ -43,6 +43,9 @@ function findTime(text) {
   return m ? `${m[1].padStart(2, "0")}:${m[2]}` : null;
 }
 
+// A line that stops mid-phrase, or a date split before its month, carries on below.
+const UNFINISHED = /(,|\b(a|an|and|at|before|by|for|from|in|is|of|on|or|the|till|to|until|with))$/i;
+const MONTH_START = new RegExp(`^${MONTH_RE}\\b`, "i");
 const LABEL = /^[A-Z][\w /&-]{1,30}:/;
 function lines(text) {
   const out = [];
@@ -51,7 +54,7 @@ function lines(text) {
     if (!line) continue;
     const prev = out.at(-1);
     const wrapped = prev && prev.length > 45 && !/[.:!?]$/.test(prev) && !LABEL.test(line) && !/^(\d+[.)]|[-*•])\s/.test(line)
-      && (/^[a-z0-9(]/.test(line) || (/^sub(ject)?\s*:/i.test(prev) && line.length < 45 && !/[.:]$/.test(line)));
+      && (/^[a-z0-9(]/.test(line) || UNFINISHED.test(prev) || (/\d(st|nd|rd|th)?$/.test(prev) && MONTH_START.test(line)) || (/^sub(ject)?\s*:/i.test(prev) && line.length < 45 && !/[.:]$/.test(line)));
     if (wrapped) out[out.length - 1] += " " + line;
     else out.push(line);
   }
