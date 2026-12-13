@@ -7,7 +7,7 @@ import { warningSigns } from "./trust.js";
 import { Draft, applyUpdate, compare, createNotice, findMatch } from "./notices.js";
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "../public");
-const STATIC = { "/": ["index.html", "text/html"], "/app.js": ["app.js", "text/javascript"], "/match.js": ["match.js", "text/javascript"], "/style.css": ["style.css", "text/css"] };
+const STATIC = { "/": ["index.html", "text/html"], "/app.js": ["app.js", "text/javascript"], "/match.js": ["match.js", "text/javascript"], "/style.css": ["style.css", "text/css"], "/favicon.svg": ["favicon.svg", "image/svg+xml"] };
 const EXT = { "image/jpeg": "jpg", "image/png": "png", "application/pdf": "pdf" };
 const MAX_FILE = 4 * 1024 * 1024;
 
