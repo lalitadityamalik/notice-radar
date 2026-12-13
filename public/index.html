@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notice Radar</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header>
+  <h1>Notice Radar</h1>
+  <button id="profile-btn" class="quiet" type="button"></button>
+  <button id="add-btn" class="primary" type="button">Add notice</button>
+</header>
+<main>
+  <p id="offline" role="alert" hidden>Can't reach the server. This list may be out of date.</p>
+  <div id="list" aria-live="polite"></div>
+</main>
+<div id="toast" role="status" hidden></div>
+
+<dialog id="profile" aria-labelledby="profile-h">
+  <form method="dialog">
+    <h2 id="profile-h">Your details</h2>
+    <p>Used to pick the notices that apply to you. They stay in this browser.</p>
+    <label>Branch <select name="department" required><option value="">Choose</option><option>CSE</option><option>IT</option><option>ECE</option><option>EEE</option><option>ME</option><option>CE</option></select></label>
+    <label>Year <select name="year" required><option value="">Choose</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+    <label>CGPA (optional) <input name="cgpa" type="number" min="0" max="10" step="0.01" inputmode="decimal"></label>
+    <footer><button class="primary" value="save">Save details</button></footer>
+  </form>
+</dialog>
+
+<dialog id="add" aria-labelledby="add-h">
+  <form id="read-form">
+    <h2 id="add-h">Add a notice</h2>
+    <label class="drop" id="drop"><span id="drop-label">Choose a photo or PDF, or drop it here</span><input id="file" type="file" accept="image/*,application/pdf"></label>
+    <label>Or paste the text <textarea id="text" rows="5" maxlength="20000"></textarea></label>
+    <label class="code" hidden>Posting code <input class="code-input" type="password" autocomplete="off"></label>
+    <p class="error" role="alert"></p>
+    <footer><button type="button" class="quiet" data-close>Cancel</button><button class="primary" id="read">Read notice</button></footer>
+  </form>
+  <form id="review-form" hidden>
+    <h2>Check before posting</h2>
+    <div id="match"></div>
+    <div id="warnings"></div>
+    <label>Title <input name="title" required maxlength="160"></label>
+    <div class="row"><label>Deadline <input name="deadline" type="date"></label><label>Time <input name="time" type="time"></label></div>
+    <blockquote id="quote"></blockquote>
+    <div class="row"><label>Branches <input name="departments" placeholder="All"></label><label>Years <input name="years" placeholder="All"></label><label>Min CGPA <input name="minCgpa" type="number" min="0" max="10" step="0.01" placeholder="None"></label></div>
+    <label>Documents, separated by commas <input name="documents"></label>
+    <label>Link <input name="link" type="url"></label>
+    <p id="engine"></p>
+    <p class="error" role="alert"></p>
+    <footer><button type="button" class="quiet" id="back">Back</button><button class="primary" id="post">Post notice</button></footer>
+  </form>
+</dialog>
+</body>
+</html>

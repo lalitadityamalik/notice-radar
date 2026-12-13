@@ -1,0 +1,22 @@
+{
+  "name": "notice-radar",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/local.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1189.0",
+    "@aws-sdk/client-dynamodb": "^3.1189.0",
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/client-textract": "^3.1189.0",
+    "@aws-sdk/lib-dynamodb": "^3.1189.0",
+    "zod": "^4.6.7"
+  },
+  "files": [
+    "src",
+    "public"
+  ]
+}
