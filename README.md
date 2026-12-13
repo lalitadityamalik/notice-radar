@@ -25,3 +25,6 @@ To use another Bedrock model, set `BEDROCK_MODEL_ID` locally or `BedrockModelId`
 ## Limits
 - PDFs read by the Textract backup must be a single page. Files can be up to 4 MB.
 - The rules expect English notices with day-first dates.
+
+## Working Demo
+https://3kwbnjq7uh.execute-api.us-east-1.amazonaws.com/
